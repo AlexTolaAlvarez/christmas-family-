@@ -136,6 +136,21 @@ label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 .tag{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
 .sheet .close{position:sticky;top:0;float:right;background:rgba(255,255,255,.08);border:0;color:var(--ink);width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:18px}
 footer.note{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+/* Shopping list */
+.shop{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.shop:last-child{border-bottom:0}
+.shop input[type=checkbox]{width:22px;height:22px;accent-color:var(--gold);flex:none}
+.shop.done .tx{text-decoration:line-through;color:var(--muted)}
+.shop .tx{flex:1}
+.shop .src{font-size:11.5px;color:var(--muted)}
+.shop .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:18px;padding:0 4px}
+.shopadd{display:flex;gap:8px;margin-top:10px}
+/* Sizes */
+.sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.sz{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.sz .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sz .v{font-size:15px;font-weight:600;margin-top:2px;min-height:18px}
+.sz .v.empty{color:#5f7a6c;font-weight:400}
 </style>
 </head>
 <body>
@@ -209,12 +224,22 @@ footer.note{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
         <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn" id="wAdd">Add wish</button></div>
       </div>
     </div>
+    <div class="card hidden" id="sizesCard" style="margin-top:12px">
+      <div class="row"><h3 id="sizesTitle" style="font-size:17px">Sizes</h3><span class="spacer"></span><button class="btn ghost sm" id="sizesEdit">Edit</button></div>
+      <div class="sizes" id="sizesGrid"></div>
+    </div>
     <footer class="note">When you look at your own list, you won't see which gifts have been taken.</footer>
   </section>
 
   <!-- RECIPES -->
   <section class="view" id="v-food">
     <h2 style="font-size:22px;margin-bottom:10px">Christmas food</h2>
+    <div class="card" style="margin-bottom:14px">
+      <div class="row"><h3 style="font-size:17px">Shopping list</h3><span class="spacer"></span><span class="pill gray" id="shopCount"></span><button class="btn ghost sm" id="shopClear">Clear ticked</button></div>
+      <div id="shopList" style="margin-top:6px"></div>
+      <div class="shopadd"><input id="shopText" placeholder="Add something to buy…"><button class="btn" id="shopAdd">Add</button></div>
+      <div class="note" style="font-size:12px;color:var(--muted);margin-top:8px">Open a recipe and tap "Add ingredients" to put its whole list here.</div>
+    </div>
     <div class="daywrap" id="foodFilters"></div>
     <div class="recipes" id="recipes"></div>
   </section>
@@ -368,8 +393,9 @@ const Store = {
     if (this.db){
       return this.db.doc(path).onSnapshot(s=>cb(s.exists?s.data():null), e=>{console.warn(e); showBanner("Live sync unavailable — showing what's on this device.");});
     }
-    const k="xmas:"+path; cb(LS.get(k,null));
-    (this.listeners[k] ||= []).push(cb); return ()=>{};
+    const i=path.lastIndexOf("/"); const col="xmas:"+path.slice(0,i), id=path.slice(i+1);
+    const emit=()=>cb((LS.get(col,{})||{})[id]||null);
+    emit(); (this.listeners[col] ||= []).push(emit); return ()=>{};
   },
   subscribeCol(path, cb){
     if (this.db){
@@ -538,7 +564,7 @@ function renderPeople(){
   });
 }
 function renderWishes(){
-  renderPeople();
+  renderPeople(); renderSizes();
   const list=$("#wishList"), title=$("#wishTitle"), hint=$("#wishHint"), add=$("#wishAdd");
   if(!viewing){ title.textContent="Pick a person"; hint.textContent=""; list.innerHTML=""; add.classList.add("hidden"); return; }
   const mine = viewing===ME;
@@ -631,6 +657,55 @@ $("#wAdd").onclick=async()=>{
   if(ok){ ["#wTitle","#wLink","#wPrice","#wNote"].forEach(s=>$(s).value=""); $("#wPhotoClear").onclick(); toast("Wish added."); }
 };
 
+/* ---------- SIZES ---------- */
+const SIZE_FIELDS=[["shoes","Shoes"],["trousers","Trousers"],["shirt","Shirt / top"],["jacket","Jacket"],["dress","Dress"],["hat","Hat / gloves"],["ring","Ring"],["other","Other"]];
+let sizes={}; // name -> {shoes,...}
+function renderSizes(){
+  const card=$("#sizesCard"); if(!viewing){card.classList.add("hidden");return;}
+  card.classList.remove("hidden");
+  $("#sizesTitle").textContent = (viewing===ME?"My sizes":viewing+"'s sizes");
+  const d=sizes[viewing]||{}; const g=$("#sizesGrid"); g.innerHTML="";
+  const filled=SIZE_FIELDS.filter(([k])=>d[k]); const show = filled.length? SIZE_FIELDS.filter(([k])=>d[k]) : SIZE_FIELDS.slice(0,3);
+  show.forEach(([k,label])=>{ const e=document.createElement("div"); e.className="sz"; e.innerHTML=`<div class="k">${label}</div><div class="v ${d[k]?"":"empty"}">${d[k]?esc(d[k]):"—"}</div>`; g.appendChild(e); });
+  if(!filled.length){ const e=document.createElement("div"); e.style.cssText="grid-column:1/-1;font-size:12.5px;color:var(--muted)"; e.textContent="No sizes yet — tap Edit."; g.appendChild(e); }
+}
+$("#sizesEdit").onclick=()=>{
+  if(!viewing) return; const d=sizes[viewing]||{};
+  openSheet(`<div class="kicker">Sizes</div><h2>${esc(viewing)}</h2>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px">${SIZE_FIELDS.map(([k,l])=>`<div><label class="f">${l}</label><input id="sz-${k}" value="${esc(d[k]||"")}" placeholder="e.g. ${k==="shoes"?"38":k==="trousers"?"W32 / 152 cm":k==="ring"?"52":"M / 140"}"></div>`).join("")}</div>
+    <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn" id="szSave">Save</button></div>`);
+  $("#szSave").onclick=async()=>{
+    const o={updated:Date.now(),by:ME||""}; SIZE_FIELDS.forEach(([k])=>{o[k]=$("#sz-"+k).value.trim();});
+    if(await Store.setDoc("sizes/"+viewing,o)){ closeSheet(); toast("Sizes saved."); }
+  };
+};
+
+/* ---------- SHOPPING LIST ---------- */
+let shopping={items:[]};
+function renderShopping(){
+  const items=shopping.items||[]; const w=$("#shopList"); w.innerHTML="";
+  const open=items.filter(i=>!i.done).length; $("#shopCount").textContent = items.length? `${open} to buy` : "empty";
+  $("#shopClear").classList.toggle("hidden", !items.some(i=>i.done));
+  if(!items.length){ w.innerHTML=`<div style="color:var(--muted);font-size:13.5px;padding:6px 0">Nothing yet.</div>`; return; }
+  const sorted=[...items].sort((a,b)=>(a.done-b.done)||((a.src||"").localeCompare(b.src||""))||(a.created-b.created));
+  sorted.forEach(it=>{
+    const e=document.createElement("div"); e.className="shop"+(it.done?" done":"");
+    e.innerHTML=`<input type="checkbox" ${it.done?"checked":""}><div class="tx">${esc(it.text)}${it.src?`<div class="src">${esc(it.src)}</div>`:""}</div><button class="x" title="Remove">×</button>`;
+    e.querySelector("input").onchange=async ev=>{ const next=items.map(x=>x.id===it.id?{...x,done:ev.target.checked,doneBy:ME||""}:{...x}); await Store.setDoc("shopping/list",{items:next,updated:Date.now()}); };
+    e.querySelector(".x").onclick=async()=>{ const next=items.filter(x=>x.id!==it.id).map(x=>({...x})); await Store.setDoc("shopping/list",{items:next,updated:Date.now()}); };
+    w.appendChild(e);
+  });
+}
+async function addShopping(texts, src){
+  const items=(shopping.items||[]).map(x=>({...x})); const have=new Set(items.map(i=>(i.text+"|"+(i.src||"")).toLowerCase()));
+  let n=0; texts.forEach(t=>{ t=t.trim(); if(!t||/^water$/i.test(t)) return; const key=(t+"|"+(src||"")).toLowerCase(); if(have.has(key)) return; have.add(key); items.push({id:uid(),text:t,src:src||"",done:false,by:ME||"",created:Date.now()}); n++; });
+  if(!n){ toast("Already on the list."); return false; }
+  const ok=await Store.setDoc("shopping/list",{items,updated:Date.now()}); if(ok) toast(n===1?"Added.":`${n} items added.`); return ok;
+}
+$("#shopAdd").onclick=async()=>{ const t=$("#shopText").value; if(!t.trim()) return; if(await addShopping([t],"")) $("#shopText").value=""; };
+$("#shopText").addEventListener("keydown",e=>{ if(e.key==="Enter") $("#shopAdd").click(); });
+$("#shopClear").onclick=async()=>{ const next=(shopping.items||[]).filter(i=>!i.done).map(x=>({...x})); await Store.setDoc("shopping/list",{items:next,updated:Date.now()}); };
+
 /* ---------- RECIPES ---------- */
 let foodFilter="All";
 let recipePhotos={}; // recipeId -> {img}
@@ -650,8 +725,10 @@ function renderRecipes(){
       <div id="rPhotoWrap" style="margin-top:10px"></div>
       <div class="photoRow"><label class="btn ghost sm" style="cursor:pointer">📷 ${rp?"Change photo":"Add a photo"}<input type="file" id="rPhoto" accept="image/*" style="display:none"></label>${rp?`<button class="btn ghost sm" id="rPhotoClear">Remove photo</button>`:""}</div>
       <h3 style="font-size:15px;margin-top:12px;color:var(--gold2)">Ingredients</h3><ul>${r.ing.map(i=>`<li>${esc(i)}</li>`).join("")}</ul>
+      <div class="row" style="margin-top:6px"><button class="btn ghost sm" id="rShop">🛒 Add ingredients to shopping list</button></div>
       <h3 style="font-size:15px;margin-top:12px;color:var(--gold2)">Method</h3><ol>${r.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol>
       <div class="row" style="margin-top:14px"><label class="f" style="margin:0">Cook on</label><input type="date" id="rDate" style="width:auto" min="2026-12-01" max="2027-01-06" value="2026-12-24"><button class="btn sm" id="rPlan">Add to calendar</button></div>`);
+      $("#rShop").onclick=async()=>{ if(await addShopping(r.ing, r.n)) { $("#rShop").textContent="✓ On the shopping list"; $("#rShop").disabled=true; } };
       if(rp) loadImage(rp).then(d=>{ if(d) $("#rPhotoWrap").innerHTML=`<img class="bigimg" src="${d}" alt="" style="max-height:40vh">`; });
       $("#rPhoto").onchange=async()=>{ const f=$("#rPhoto").files[0]; if(!f) return;
         try{ const data=await shrinkImage(f,640,0.75); const nid=await saveImage(data); if(!nid){toast("Photo didn't upload — try again.");return;}
@@ -670,7 +747,7 @@ function renderRecipes(){
 }
 
 /* ---------- boot ---------- */
-renderWho(); renderDoors(); renderFilters(); renderDays(); renderWishes(); renderFoodFilters(); renderRecipes();
+renderWho(); renderDoors(); renderFilters(); renderDays(); renderWishes(); renderFoodFilters(); renderRecipes(); renderShopping();
 (async()=>{
   const mode = await Store.init();
   $("#subline").textContent = mode==="shared" ? "Shared with the family · live" : "Advent · plans · wishes · food (this device only)";
@@ -679,6 +756,8 @@ renderWho(); renderDoors(); renderFilters(); renderDays(); renderWishes(); rende
   Store.subscribeCol("calendar", o=>{events=o||{};renderDays();});
   Store.subscribeCol("wishes", o=>{wishes=o||{};renderWishes();});
   Store.subscribeCol("recipephotos", o=>{recipePhotos=o||{};renderRecipes();});
+  Store.subscribeCol("sizes", o=>{sizes=o||{};renderSizes();});
+  Store.subscribeDoc("shopping/list", d=>{shopping=d||{items:[]};renderShopping();});
 })();
 
 /* ---------- PWA: service worker + install hint ---------- */
