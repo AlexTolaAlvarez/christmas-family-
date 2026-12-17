@@ -81,6 +81,9 @@ label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 .sheet h2{font-size:24px;margin-bottom:6px}
 .sheet .kicker{color:var(--gold);font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .sheet p{line-height:1.5;color:#e6e1d6;margin:8px 0}
+.phrase{margin:18px 0 10px;padding:4px 0 4px 18px;border-left:4px solid var(--gold);font-family:Fraunces,Georgia,serif;font-size:24px;line-height:1.35;color:var(--ink)}
+.phrase-by{font-style:italic;color:var(--muted);font-size:16px;margin-left:22px}
+.phrase-note{color:var(--muted);font-size:14.5px;margin-top:14px}
 
 /* Calendar */
 .day{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -178,7 +181,7 @@ footer.note{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
       <span class="pill" id="adventStatus">24 doors</span>
     </div>
     <div class="doors" id="doors"></div>
-    <footer class="note">One door per day, 1–24 December. Doors unlock on their date.</footer>
+    <footer class="note">One phrase a day, 1–24 December. Doors unlock on their date.</footer>
   </section>
 
   <!-- CALENDAR -->
@@ -454,7 +457,10 @@ function openSheet(html){sheet.innerHTML=`<button class="close" aria-label="Clos
 function closeSheet(){modal.classList.remove("on");}
 modal.addEventListener("click",e=>{if(e.target===modal)closeSheet();});
 
-/* ---------- ADVENT ---------- */
+/* ---------- ADVENT: one phrase per door ---------- */
+const PHRASES = {
+  1: {text:"If you are brave enough to say goodbye, life will reward you with a new hello.", by:"Paulo Coelho"},
+};
 let doorsOverride={};
 let opened = LS.get("xmas:opened",{});
 function doorUnlocked(n){
@@ -476,10 +482,10 @@ function renderDoors(){
     d.onclick=()=>{
       if(!unlocked){ toast(`Door ${n} opens on ${n} December.`); return; }
       opened[n]=true; LS.set("xmas:opened",opened);
-      const c = doorsOverride[n] || {title:DOORS_DEFAULT[n-1][0], text:DOORS_DEFAULT[n-1][1]};
-      openSheet(`<div class="kicker">${n} December</div><h2>${esc(c.title)}</h2><p>${esc(c.text)}</p>
-        ${Store.mode==="shared" && !Store.readOnly ? `<div class="row" style="margin-top:14px"><button class="btn ghost sm" id="editDoor">Edit this door</button></div>`:""}`);
-      const eb=$("#editDoor"); if(eb) eb.onclick=()=>editDoor(n,c);
+      const ph = PHRASES[n];
+      openSheet(`<div class="kicker">${n} December</div>` + (ph
+        ? `<blockquote class="phrase">“${esc(ph.text)}”</blockquote><div class="phrase-by">— ${esc(ph.by)}</div>${ph.note?`<p class="phrase-note">${esc(ph.note)}</p>`:""}`
+        : `<p class="phrase-note" style="margin-top:18px">Today's phrase is on its way.</p>`));
       renderDoors();
     };
     wrap.appendChild(d);
